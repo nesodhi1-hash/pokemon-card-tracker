@@ -154,6 +154,31 @@
     .rarity-custom { background:rgba(233,69,96,0.18);   color:var(--red);    }
     .card-note { font-size:0.68rem; color:var(--muted); margin-top:0.4rem; }
 
+    /* ── Live price badge ── */
+    .live-badge {
+      font-size:0.58rem; font-weight:900; padding:2px 6px; border-radius:5px;
+      background:rgba(74,222,128,0.18); color:var(--green);
+      text-transform:uppercase; letter-spacing:0.06em; vertical-align:middle;
+      margin-left:4px; animation:livePulse 2.5s ease-in-out infinite;
+    }
+    @keyframes livePulse { 0%,100%{opacity:1} 50%{opacity:0.55} }
+
+    /* ── Price status bar ── */
+    #price-bar {
+      background:var(--surface); border-bottom:1px solid var(--border);
+      padding:0.4rem 1.5rem; font-size:0.78rem; color:var(--muted);
+      display:flex; align-items:center; gap:0.6rem; justify-content:flex-end;
+    }
+    #price-bar .dot { width:7px; height:7px; border-radius:50%; background:var(--muted); flex-shrink:0; }
+    #price-bar.live .dot { background:var(--green); animation:livePulse 2s ease-in-out infinite; }
+    #price-bar.loading .dot { background:var(--gold); animation:livePulse 0.8s ease-in-out infinite; }
+    .refresh-btn {
+      margin-left:0.5rem; background:none; border:1px solid var(--border); border-radius:6px;
+      color:var(--muted); font-size:0.72rem; font-family:'Nunito',sans-serif; font-weight:700;
+      padding:2px 8px; cursor:pointer; transition:all 0.2s;
+    }
+    .refresh-btn:hover { color:var(--text); border-color:rgba(255,255,255,0.2); }
+
     /* ── Empty state ── */
     .empty-state { text-align:center; padding:4rem 2rem; color:var(--muted); grid-column:1/-1; }
     .empty-state .ei { font-size:3rem; margin-bottom:1rem; }
@@ -194,6 +219,11 @@
 </head>
 <body>
 
+<div id="price-bar">
+  <div class="dot"></div>
+  <span id="price-status">Loading live prices…</span>
+  <button class="refresh-btn" onclick="refreshPrices()">↻ Refresh</button>
+</div>
 <header>
   <div class="logo">Pokémon <span>Card</span> Tracker</div>
   <nav>
@@ -376,10 +406,32 @@ const NAME_MAP = {
   togekiss:468,sylveon:700,greninja:658,incineroar:727,mimikyu:778,dragapult:887,
 };
 
+/* ─── Pokémon TCG API card IDs (pokemontcg.io) ─── */
+const TCG_IDS = {
+  /* Base Set */
+  p1:'base1-4', p2:'base1-2',  p3:'base1-15', p4:'base1-10', p5:'base1-14',
+  p6:'base1-16',p7:'base1-3',  p8:'base1-12', p9:'base1-6',  p10:'base1-5',
+  p13:'base1-7',p14:'base1-11',p15:'base1-8',
+  /* Jungle */
+  p16:'jungle-11',p17:'jungle-10',p18:'jungle-3', p19:'jungle-4',
+  p20:'jungle-12',p21:'jungle-5', p22:'jungle-16',p23:'jungle-9',p24:'jungle-1',
+  /* Fossil */
+  p25:'fossil-5',p26:'fossil-4',p27:'fossil-10',p28:'fossil-9',p29:'fossil-1',p30:'fossil-12',
+  /* Neo Genesis */
+  p31:'neo1-9',p35:'neo1-17',p36:'neo1-4',p37:'neo1-10',
+  /* Neo Revelation */
+  p32:'neo2-7',
+  /* Neo Discovery */
+  p33:'neo3-13',p34:'neo3-1',
+};
+const TCG_CACHE_KEY = 'pkLivePrices';
+const TCG_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+
 /* ─── State ─── */
-let owned  = JSON.parse(localStorage.getItem('pkOwned')  || '[]');
-let custom = JSON.parse(localStorage.getItem('pkCustom') || '[]');
-let filter = 'all';
+let owned      = JSON.parse(localStorage.getItem('pkOwned')  || '[]');
+let custom     = JSON.parse(localStorage.getItem('pkCustom') || '[]');
+let filter     = 'all';
+let livePrices = {};  // presetId → market price (USD)
 
 function save() {
   localStorage.setItem('pkOwned',  JSON.stringify(owned));
@@ -424,7 +476,10 @@ function switchTab(tab) {
 function renderCollection() {
   const ownedCards  = PRESET.filter(c => owned.includes(c.id));
   const allCards    = [...ownedCards, ...custom];
-  const totalValue  = allCards.reduce((s, c) => s + (Number(c.value) || 0), 0);
+  const totalValue  = allCards.reduce((s, c) => {
+    const price = (!c.custom && livePrices[c.id]) ? livePrices[c.id] : (Number(c.value) || 0);
+    return s + price;
+  }, 0);
   const pct         = PRESET.length ? Math.round(owned.length / PRESET.length * 100) : 0;
 
   document.getElementById('stats-bar').innerHTML = `
@@ -481,6 +536,10 @@ function cardHTML(c, isOwned, isCustom) {
     ? `<button class="delete-btn" onclick="removeCustom('${c.id}',event)">✕ Remove</button>`
     : '';
 
+  const livePrice  = !isCustom ? livePrices[c.id] : null;
+  const dispPrice  = livePrice ?? c.value;
+  const liveBadge  = livePrice ? `<span class="live-badge">LIVE</span>` : '';
+
   return `
     <div class="poke-card ${isOwned ? 'owned' : ''}" onclick="toggleCard('${c.id}',${isCustom})">
       ${isOwned ? '<div class="owned-badge">✓ Owned</div>' : ''}
@@ -490,7 +549,7 @@ function cardHTML(c, isOwned, isCustom) {
         <div class="card-name">${c.name}</div>
         <div class="card-set">${setLine}</div>
         <div class="card-bottom">
-          <span class="card-value">${fmt(c.value)}</span>
+          <span class="card-value">${fmt(dispPrice)}${liveBadge}</span>
           <span class="rarity-badge ${rarityClass(rarity)}">${rarity}</span>
         </div>
         ${c.note ? `<div class="card-note">${c.note}</div>` : ''}
@@ -555,8 +614,75 @@ function saveCard() {
   switchTab('collection');
 }
 
+/* ─── Live price fetching ─── */
+function setPriceBar(state, text) {
+  const bar = document.getElementById('price-bar');
+  bar.className = state;
+  document.getElementById('price-status').textContent = text;
+}
+
+async function loadLivePrices() {
+  const cached = JSON.parse(localStorage.getItem(TCG_CACHE_KEY) || 'null');
+  if (cached && Date.now() - cached.ts < TCG_CACHE_TTL) {
+    livePrices = cached.prices;
+    const ago = Math.round((Date.now() - cached.ts) / 60000);
+    setPriceBar('live', `Live prices · updated ${ago < 2 ? 'just now' : ago + 'm ago'}`);
+    renderCollection(); renderRare();
+    return;
+  }
+  await fetchPrices();
+}
+
+async function fetchPrices() {
+  setPriceBar('loading', 'Fetching live prices from TCGPlayer…');
+  const ids = Object.values(TCG_IDS);
+  const BATCH = 20;
+  const raw = {};
+
+  try {
+    for (let i = 0; i < ids.length; i += BATCH) {
+      const batch = ids.slice(i, i + BATCH);
+      const q = batch.map(id => `id:${id}`).join(' OR ');
+      const res = await fetch(
+        `https://api.pokemontcg.io/v2/cards?q=${encodeURIComponent(q)}&select=id,tcgplayer&pageSize=${BATCH}`
+      );
+      if (!res.ok) throw new Error('API error ' + res.status);
+      const data = await res.json();
+      for (const card of data.data || []) {
+        const p = card.tcgplayer?.prices;
+        if (!p) continue;
+        const market = p.holofoil?.market
+          ?? p['1stEditionHolofoil']?.market
+          ?? p.reverseHolofoil?.market
+          ?? p.normal?.market;
+        if (market) raw[card.id] = market;
+      }
+    }
+
+    livePrices = {};
+    for (const [presetId, tcgId] of Object.entries(TCG_IDS)) {
+      if (raw[tcgId]) livePrices[presetId] = raw[tcgId];
+    }
+
+    localStorage.setItem(TCG_CACHE_KEY, JSON.stringify({ ts: Date.now(), prices: livePrices }));
+    const count = Object.keys(livePrices).length;
+    setPriceBar('live', `Live prices · ${count} cards updated · source: TCGPlayer`);
+  } catch (err) {
+    setPriceBar('', 'Live prices unavailable — showing estimates');
+    console.warn('TCG price fetch failed:', err);
+  }
+  renderCollection(); renderRare();
+}
+
+function refreshPrices() {
+  localStorage.removeItem(TCG_CACHE_KEY);
+  livePrices = {};
+  fetchPrices();
+}
+
 /* ─── Init ─── */
 renderCollection();
+loadLivePrices();
 </script>
 </body>
 </html>
