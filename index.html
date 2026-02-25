@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Pokémon Card Tracker</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0d0d1a;
+      --surface:   #16213e;
+      --card-bg:   #1a1a2e;
+      --card-hover:#1f1f3a;
+      --border:    rgba(255,255,255,0.08);
+      --text:      #f0f0f0;
+      --muted:     #7878a0;
+      --gold:      #f5c518;
+      --red:       #e94560;
+      --green:     #4ade80;
+      --blue:      #60a5fa;
+      --purple:    #a78bfa;
+    }
+
+    body { font-family:'Nunito',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+
+    /* ── Header ── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      height: 64px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo { font-size:1.3rem; font-weight:900; color:var(--gold); }
+    .logo span { color:var(--red); }
+    nav { display:flex; gap:0.25rem; margin-left:auto; }
+    .tab-btn {
+      padding: 0.5rem 1.2rem;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: 'Nunito', sans-serif;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab-btn:hover { background:var(--card-bg); color:var(--text); }
+    .tab-btn.active { background:var(--red); color:white; }
+
+    /* ── Layout ── */
+    main { max-width:1200px; margin:0 auto; padding:2rem 1.5rem; }
+    .page { display:none; }
+    .page.active { display:block; }
+
+    /* ── Stats ── */
+    .stats-bar { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:1rem; margin-bottom:1.5rem; }
+    .stat-card { background:var(--card-bg); border:1px solid var(--border); border-radius:16px; padding:1.1rem 1.4rem; }
+    .stat-label { font-size:0.72rem; font-weight:700; letter-spacing:0.1em; text-transform:uppercase; color:var(--muted); margin-bottom:0.35rem; }
+    .stat-value { font-size:1.8rem; font-weight:900; color:var(--gold); }
+
+    /* ── Progress ── */
+    .progress-wrap { background:var(--card-bg); border:1px solid var(--border); border-radius:16px; padding:1.1rem 1.4rem; margin-bottom:1.5rem; }
+    .progress-label { display:flex; justify-content:space-between; font-size:0.82rem; font-weight:700; color:var(--muted); margin-bottom:0.6rem; }
+    .progress-bar { height:10px; background:rgba(255,255,255,0.07); border-radius:99px; overflow:hidden; }
+    .progress-fill { height:100%; background:linear-gradient(90deg,var(--red),var(--gold)); border-radius:99px; transition:width 0.6s ease; }
+
+    /* ── Section header ── */
+    .section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.2rem; gap:1rem; flex-wrap:wrap; }
+    .section-title { font-size:1.15rem; font-weight:800; }
+
+    /* ── Buttons ── */
+    .btn { padding:0.6rem 1.4rem; border-radius:10px; border:none; font-family:'Nunito',sans-serif; font-size:0.9rem; font-weight:700; cursor:pointer; transition:all 0.2s; }
+    .btn-primary { background:var(--red); color:white; }
+    .btn-primary:hover { filter:brightness(1.12); transform:translateY(-1px); }
+    .btn-secondary { background:var(--card-bg); color:var(--text); border:1px solid var(--border); }
+    .btn-secondary:hover { background:var(--card-hover); }
+
+    /* ── Controls ── */
+    .controls { display:flex; gap:0.7rem; margin-bottom:1.4rem; flex-wrap:wrap; }
+    .search-input {
+      flex:1; min-width:200px;
+      padding:0.65rem 1rem;
+      background:var(--card-bg); border:1px solid var(--border); border-radius:10px;
+      color:var(--text); font-family:'Nunito',sans-serif; font-size:0.95rem; outline:none;
+    }
+    .search-input:focus { border-color:var(--red); }
+    .search-input::placeholder { color:var(--muted); }
+    .filter-btn {
+      padding:0.6rem 1rem; border-radius:10px; border:1px solid var(--border);
+      background:var(--card-bg); color:var(--muted);
+      font-family:'Nunito',sans-serif; font-size:0.82rem; font-weight:700;
+      cursor:pointer; transition:all 0.2s; white-space:nowrap;
+    }
+    .filter-btn:hover { color:var(--text); }
+    .filter-btn.active { background:var(--red); border-color:var(--red); color:white; }
+
+    /* ── Card grid ── */
+    .card-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(195px,1fr)); gap:1rem; }
+
+    /* ── Pokémon card ── */
+    .poke-card {
+      background:var(--card-bg); border:1px solid var(--border);
+      border-radius:16px; overflow:hidden;
+      transition:all 0.22s; cursor:pointer; position:relative;
+    }
+    .poke-card:hover { transform:translateY(-3px); box-shadow:0 10px 32px rgba(0,0,0,0.45); border-color:rgba(255,255,255,0.16); }
+    .poke-card.owned { border-color:var(--green); }
+
+    .owned-badge {
+      position:absolute; top:8px; right:8px;
+      background:var(--green); color:#071f0f;
+      border-radius:8px; padding:2px 8px;
+      font-size:0.68rem; font-weight:900; letter-spacing:0.04em; text-transform:uppercase;
+    }
+    .delete-btn {
+      position:absolute; top:8px; left:8px;
+      background:rgba(233,69,96,0.9); border:none; border-radius:7px;
+      color:white; font-size:0.68rem; padding:2px 8px;
+      cursor:pointer; font-family:'Nunito',sans-serif; font-weight:700;
+      display:none;
+    }
+    .poke-card:hover .delete-btn { display:block; }
+
+    .card-img-wrap {
+      background:linear-gradient(135deg,rgba(255,255,255,0.04),rgba(255,255,255,0.01));
+      padding:1rem; display:flex; align-items:center; justify-content:center; height:148px;
+      transition:background 0.3s;
+    }
+    .poke-card.owned .card-img-wrap { background:linear-gradient(135deg,rgba(74,222,128,0.12),rgba(74,222,128,0.04)); }
+    .card-img-wrap img { max-height:115px; max-width:115px; object-fit:contain; transition:transform 0.3s; }
+    .poke-card:hover .card-img-wrap img { transform:scale(1.09); }
+    .card-placeholder { font-size:2.8rem; opacity:0.4; }
+
+    .card-info { padding:0.85rem 1rem; border-top:1px solid var(--border); }
+    .card-name { font-size:0.92rem; font-weight:800; margin-bottom:0.2rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .card-set  { font-size:0.72rem; color:var(--muted); margin-bottom:0.5rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .card-bottom { display:flex; align-items:center; justify-content:space-between; gap:0.4rem; }
+    .card-value { font-size:1rem; font-weight:900; color:var(--gold); }
+    .rarity-badge { font-size:0.62rem; font-weight:800; padding:2px 7px; border-radius:6px; text-transform:uppercase; letter-spacing:0.04em; white-space:nowrap; }
+    .rarity-holo   { background:rgba(245,197,24,0.18);  color:var(--gold);   }
+    .rarity-gold   { background:rgba(245,197,24,0.32);  color:#ffdd44;       }
+    .rarity-secret { background:rgba(167,139,250,0.2);  color:var(--purple); }
+    .rarity-alt    { background:rgba(96,165,250,0.2);   color:var(--blue);   }
+    .rarity-promo  { background:rgba(74,222,128,0.18);  color:var(--green);  }
+    .rarity-custom { background:rgba(233,69,96,0.18);   color:var(--red);    }
+    .card-note { font-size:0.68rem; color:var(--muted); margin-top:0.4rem; }
+
+    /* ── Empty state ── */
+    .empty-state { text-align:center; padding:4rem 2rem; color:var(--muted); grid-column:1/-1; }
+    .empty-state .ei { font-size:3rem; margin-bottom:1rem; }
+    .empty-state h3  { font-size:1.1rem; font-weight:800; margin-bottom:0.5rem; color:var(--text); }
+    .empty-state p   { font-size:0.88rem; line-height:1.7; }
+
+    /* ── Modal ── */
+    .modal-backdrop {
+      position:fixed; inset:0; background:rgba(0,0,0,0.72); backdrop-filter:blur(5px);
+      z-index:200; display:none; align-items:center; justify-content:center; padding:1.5rem;
+    }
+    .modal-backdrop.open { display:flex; }
+    .modal {
+      background:var(--surface); border:1px solid var(--border); border-radius:22px;
+      padding:2rem; max-width:460px; width:100%; max-height:90vh; overflow-y:auto;
+      animation:modalIn 0.25s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    @keyframes modalIn { from { transform:scale(0.88) translateY(20px); opacity:0; } to { transform:scale(1); opacity:1; } }
+    .modal-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.4rem; }
+    .modal-title  { font-size:1.15rem; font-weight:900; }
+    .modal-close  { background:none; border:none; color:var(--muted); font-size:1.4rem; cursor:pointer; line-height:1; padding:0.2rem; }
+    .modal-close:hover { color:var(--text); }
+
+    .form-group { margin-bottom:1rem; }
+    .form-label { display:block; font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); margin-bottom:0.4rem; }
+    .form-input, .form-select {
+      width:100%; padding:0.65rem 0.9rem;
+      background:var(--card-bg); border:1px solid var(--border); border-radius:10px;
+      color:var(--text); font-family:'Nunito',sans-serif; font-size:0.92rem; outline:none;
+      transition:border-color 0.2s;
+    }
+    .form-input:focus, .form-select:focus { border-color:var(--red); }
+    .form-select option { background:var(--surface); }
+    .form-row { display:grid; grid-template-columns:1fr 1fr; gap:0.75rem; }
+    .modal-footer { display:flex; gap:0.75rem; margin-top:1.4rem; }
+    .modal-footer .btn { flex:1; padding:0.75rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Pokémon <span>Card</span> Tracker</div>
+  <nav>
+    <button class="tab-btn active" onclick="switchTab('collection')">⭐ My Collection</button>
+    <button class="tab-btn" onclick="switchTab('rare')">💎 Rare Cards</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ── Collection page ── -->
+  <div class="page active" id="page-collection">
+    <div class="stats-bar" id="stats-bar"></div>
+    <div class="progress-wrap">
+      <div class="progress-label">
+        <span>Gotta catch 'em all! 🎯</span>
+        <span id="progress-text">0 / 0</span>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+    </div>
+    <div class="section-header">
+      <h2 class="section-title">Your Cards</h2>
+      <button class="btn btn-primary" onclick="openModal()">+ Add Custom Card</button>
+    </div>
+    <div class="card-grid" id="collection-grid"></div>
+  </div>
+
+  <!-- ── Rare cards page ── -->
+  <div class="page" id="page-rare">
+    <div class="section-header">
+      <h2 class="section-title">All Rare Cards</h2>
+      <button class="btn btn-primary" onclick="openModal()">+ Add Custom Card</button>
+    </div>
+    <div class="controls">
+      <input type="search" class="search-input" id="search-input" placeholder="🔍  Search by name or set…" oninput="renderRare()"/>
+      <button class="filter-btn active" onclick="setFilter('all',this)">All</button>
+      <button class="filter-btn" onclick="setFilter('Base Set',this)">Base Set</button>
+      <button class="filter-btn" onclick="setFilter('Jungle',this)">Jungle</button>
+      <button class="filter-btn" onclick="setFilter('Fossil',this)">Fossil</button>
+      <button class="filter-btn" onclick="setFilter('Neo',this)">Neo</button>
+      <button class="filter-btn" onclick="setFilter('Gold Star',this)">Gold Star ★</button>
+      <button class="filter-btn" onclick="setFilter('Modern',this)">Modern</button>
+    </div>
+    <div class="card-grid" id="rare-grid"></div>
+  </div>
+</main>
+
+<!-- ── Add card modal ── -->
+<div class="modal-backdrop" id="modal-backdrop" onclick="backdropClick(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title">Add Custom Card</h3>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Pokémon Name *</label>
+      <input type="text" class="form-input" id="f-name" placeholder="e.g. Charizard"/>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Set Name *</label>
+        <input type="text" class="form-input" id="f-set" placeholder="e.g. Base Set"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Card Number</label>
+        <input type="text" class="form-input" id="f-number" placeholder="e.g. 4/102"/>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Rarity</label>
+        <select class="form-select" id="f-rarity">
+          <option>Holo Rare</option>
+          <option>Ultra Rare</option>
+          <option>Secret Rare</option>
+          <option>Gold Star</option>
+          <option>Alt Art</option>
+          <option>Promo</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Condition</label>
+        <select class="form-select" id="f-condition">
+          <option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>Damaged</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Estimated Value (USD) *</label>
+      <input type="number" class="form-input" id="f-value" placeholder="0.00" min="0" step="0.01"/>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Notes (optional)</label>
+      <input type="text" class="form-input" id="f-notes" placeholder="e.g. PSA 9, 1st Edition…"/>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCard()">Add to Collection</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ─── Preset rare card database ─── */
+const PRESET = [
+  /* BASE SET */
+  {id:'p1', name:'Charizard',   set:'Base Set',     num:'4/102',    rarity:'Holo Rare', value:400,  pokemonId:6,   note:'1st Ed ~$10k+'},
+  {id:'p2', name:'Blastoise',   set:'Base Set',     num:'2/102',    rarity:'Holo Rare', value:200,  pokemonId:9},
+  {id:'p3', name:'Venusaur',    set:'Base Set',     num:'15/102',   rarity:'Holo Rare', value:175,  pokemonId:3},
+  {id:'p4', name:'Mewtwo',      set:'Base Set',     num:'10/102',   rarity:'Holo Rare', value:120,  pokemonId:150},
+  {id:'p5', name:'Raichu',      set:'Base Set',     num:'14/102',   rarity:'Holo Rare', value:100,  pokemonId:26},
+  {id:'p6', name:'Zapdos',      set:'Base Set',     num:'16/102',   rarity:'Holo Rare', value:90,   pokemonId:145},
+  {id:'p7', name:'Chansey',     set:'Base Set',     num:'3/102',    rarity:'Holo Rare', value:85,   pokemonId:113},
+  {id:'p8', name:'Ninetales',   set:'Base Set',     num:'12/102',   rarity:'Holo Rare', value:80,   pokemonId:38},
+  {id:'p9', name:'Gyarados',    set:'Base Set',     num:'6/102',    rarity:'Holo Rare', value:75,   pokemonId:130},
+  {id:'p10',name:'Clefairy',    set:'Base Set',     num:'5/102',    rarity:'Holo Rare', value:75,   pokemonId:35},
+  {id:'p11',name:'Articuno',    set:'Base Set',     num:'17/102',   rarity:'Holo Rare', value:70,   pokemonId:144},
+  {id:'p12',name:'Moltres',     set:'Base Set',     num:'12/102',   rarity:'Holo Rare', value:65,   pokemonId:146},
+  {id:'p13',name:'Hitmonchan',  set:'Base Set',     num:'7/102',    rarity:'Holo Rare', value:60,   pokemonId:107},
+  {id:'p14',name:'Nidoking',    set:'Base Set',     num:'11/102',   rarity:'Holo Rare', value:55,   pokemonId:34},
+  {id:'p15',name:'Machamp',     set:'Base Set',     num:'8/102',    rarity:'Holo Rare', value:45,   pokemonId:68},
+  /* JUNGLE */
+  {id:'p16',name:'Snorlax',     set:'Jungle',       num:'11/64',    rarity:'Holo Rare', value:70,   pokemonId:143},
+  {id:'p17',name:'Scyther',     set:'Jungle',       num:'10/64',    rarity:'Holo Rare', value:60,   pokemonId:123},
+  {id:'p18',name:'Flareon',     set:'Jungle',       num:'19/64',    rarity:'Holo Rare', value:60,   pokemonId:136},
+  {id:'p19',name:'Jolteon',     set:'Jungle',       num:'4/64',     rarity:'Holo Rare', value:60,   pokemonId:135},
+  {id:'p20',name:'Vaporeon',    set:'Jungle',       num:'12/64',    rarity:'Holo Rare', value:60,   pokemonId:134},
+  {id:'p21',name:'Kangaskhan',  set:'Jungle',       num:'5/64',     rarity:'Holo Rare', value:50,   pokemonId:115},
+  {id:'p22',name:'Wigglytuff',  set:'Jungle',       num:'16/64',    rarity:'Holo Rare', value:45,   pokemonId:40},
+  {id:'p23',name:'Pinsir',      set:'Jungle',       num:'9/64',     rarity:'Holo Rare', value:40,   pokemonId:127},
+  {id:'p24',name:'Clefable',    set:'Jungle',       num:'17/64',    rarity:'Holo Rare', value:40,   pokemonId:36},
+  /* FOSSIL */
+  {id:'p25',name:'Gengar',      set:'Fossil',       num:'5/62',     rarity:'Holo Rare', value:90,   pokemonId:94},
+  {id:'p26',name:'Dragonite',   set:'Fossil',       num:'4/62',     rarity:'Holo Rare', value:80,   pokemonId:149},
+  {id:'p27',name:'Lapras',      set:'Fossil',       num:'10/62',    rarity:'Holo Rare', value:65,   pokemonId:131},
+  {id:'p28',name:'Kabutops',    set:'Fossil',       num:'9/62',     rarity:'Holo Rare', value:60,   pokemonId:141},
+  {id:'p29',name:'Aerodactyl',  set:'Fossil',       num:'1/62',     rarity:'Holo Rare', value:55,   pokemonId:142},
+  {id:'p30',name:'Moltres',     set:'Fossil',       num:'12/62',    rarity:'Holo Rare', value:50,   pokemonId:146},
+  /* NEO */
+  {id:'p31',name:'Lugia',       set:'Neo Genesis',  num:'9/111',    rarity:'Holo Rare', value:350,  pokemonId:249},
+  {id:'p32',name:'Ho-Oh',       set:'Neo Revelation',num:'7/64',    rarity:'Holo Rare', value:200,  pokemonId:250},
+  {id:'p33',name:'Umbreon',     set:'Neo Discovery', num:'13/75',   rarity:'Holo Rare', value:90,   pokemonId:197},
+  {id:'p34',name:'Espeon',      set:'Neo Discovery', num:'1/75',    rarity:'Holo Rare', value:80,   pokemonId:196},
+  {id:'p35',name:'Typhlosion',  set:'Neo Genesis',  num:'17/111',   rarity:'Holo Rare', value:65,   pokemonId:157},
+  {id:'p36',name:'Feraligatr',  set:'Neo Genesis',  num:'4/111',    rarity:'Holo Rare', value:65,   pokemonId:160},
+  {id:'p37',name:'Meganium',    set:'Neo Genesis',  num:'10/111',   rarity:'Holo Rare', value:55,   pokemonId:154},
+  /* GOLD STAR */
+  {id:'p38',name:'Charizard ★', set:'Gold Star',    num:'100/101',  rarity:'Gold Star', value:2500, pokemonId:6,   note:'EX Dragon Frontiers'},
+  {id:'p39',name:'Umbreon ★',   set:'Gold Star',    num:'17/17',    rarity:'Gold Star', value:1800, pokemonId:197, note:'POP Series 5'},
+  {id:'p40',name:'Espeon ★',    set:'Gold Star',    num:'16/17',    rarity:'Gold Star', value:1500, pokemonId:196, note:'POP Series 5'},
+  {id:'p41',name:'Rayquaza ★',  set:'Gold Star',    num:'107/107',  rarity:'Gold Star', value:2000, pokemonId:384, note:'EX Deoxys'},
+  {id:'p42',name:'Pikachu ★',   set:'Gold Star',    num:'101/101',  rarity:'Gold Star', value:1200, pokemonId:25,  note:'EX Holon Phantoms'},
+  {id:'p43',name:'Mewtwo ★',    set:'Gold Star',    num:'103/115',  rarity:'Gold Star', value:800,  pokemonId:150, note:'EX Crystal Guardians'},
+  {id:'p44',name:'Latios ★',    set:'Gold Star',    num:'105/107',  rarity:'Gold Star', value:700,  pokemonId:381, note:'EX Deoxys'},
+  {id:'p45',name:'Latias ★',    set:'Gold Star',    num:'106/107',  rarity:'Gold Star', value:650,  pokemonId:380, note:'EX Deoxys'},
+  /* MODERN */
+  {id:'p46',name:'Charizard ex (SIR)',   set:'Modern', num:'182/165', rarity:'Secret Rare', value:500, pokemonId:6},
+  {id:'p47',name:'Umbreon VMAX',         set:'Modern', num:'Alt Art', rarity:'Alt Art',     value:400, pokemonId:197},
+  {id:'p48',name:'Charizard VMAX',       set:'Modern', num:'Alt Art', rarity:'Alt Art',     value:350, pokemonId:6},
+  {id:'p49',name:'Rayquaza VMAX',        set:'Modern', num:'Alt Art', rarity:'Alt Art',     value:300, pokemonId:384},
+  {id:'p50',name:'Lugia V',             set:'Modern', num:'Alt Art', rarity:'Alt Art',     value:250, pokemonId:249},
+  {id:'p51',name:'Giratina VSTAR',      set:'Modern', num:'Alt Art', rarity:'Alt Art',     value:200, pokemonId:487},
+  {id:'p52',name:'Pikachu VMAX',        set:'Modern', num:'Rainbow', rarity:'Secret Rare', value:200, pokemonId:25},
+  {id:'p53',name:'Mew VMAX',            set:'Modern', num:'Alt Art', rarity:'Alt Art',     value:180, pokemonId:151},
+  {id:'p54',name:'Mewtwo V',            set:'Modern', num:'Alt Art', rarity:'Alt Art',     value:150, pokemonId:150},
+];
+
+/* ─── Name → PokéAPI ID map for custom cards ─── */
+const NAME_MAP = {
+  charizard:6,blastoise:9,venusaur:3,mewtwo:150,raichu:26,zapdos:145,chansey:113,
+  ninetales:38,gyarados:130,clefairy:35,articuno:144,moltres:146,hitmonchan:107,
+  nidoking:34,machamp:68,snorlax:143,scyther:123,flareon:136,jolteon:135,vaporeon:134,
+  kangaskhan:115,wigglytuff:40,pinsir:127,clefable:36,gengar:94,dragonite:149,
+  lapras:131,kabutops:141,aerodactyl:142,lugia:249,'ho-oh':250,typhlosion:157,
+  feraligatr:160,meganium:154,espeon:196,umbreon:197,rayquaza:384,pikachu:25,
+  latios:381,latias:380,mew:151,giratina:487,eevee:133,bulbasaur:1,charmander:4,
+  squirtle:7,magikarp:129,ditto:132,jigglypuff:39,psyduck:54,slowbro:80,
+  alakazam:65,haunter:93,electrode:101,starmie:121,scizor:212,tyranitar:248,
+  celebi:251,gardevoir:282,metagross:376,darkrai:491,garchomp:445,lucario:448,
+  togekiss:468,sylveon:700,greninja:658,incineroar:727,mimikyu:778,dragapult:887,
+};
+
+/* ─── State ─── */
+let owned  = JSON.parse(localStorage.getItem('pkOwned')  || '[]');
+let custom = JSON.parse(localStorage.getItem('pkCustom') || '[]');
+let filter = 'all';
+
+function save() {
+  localStorage.setItem('pkOwned',  JSON.stringify(owned));
+  localStorage.setItem('pkCustom', JSON.stringify(custom));
+}
+
+/* ─── Helpers ─── */
+function artUrl(id) {
+  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+}
+
+function rarityClass(r) {
+  if (r === 'Gold Star')              return 'rarity-gold';
+  if (r === 'Secret Rare')            return 'rarity-secret';
+  if (r === 'Alt Art')                return 'rarity-alt';
+  if (r === 'Promo')                  return 'rarity-promo';
+  if (r === 'Custom' || r === 'Other')return 'rarity-custom';
+  return 'rarity-holo';
+}
+
+function fmt(v) {
+  v = Number(v) || 0;
+  if (v >= 1000) return '$' + (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + 'k';
+  return '$' + v.toFixed(v < 10 ? 2 : 0);
+}
+
+function lookupId(name) {
+  const key = name.toLowerCase().replace(/[^a-z-]/g, '').split(' ')[0];
+  return NAME_MAP[key] || null;
+}
+
+/* ─── Tab switch ─── */
+function switchTab(tab) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + tab).classList.add('active');
+  document.querySelector(`[onclick="switchTab('${tab}')"]`).classList.add('active');
+  tab === 'collection' ? renderCollection() : renderRare();
+}
+
+/* ─── Render collection ─── */
+function renderCollection() {
+  const ownedCards  = PRESET.filter(c => owned.includes(c.id));
+  const allCards    = [...ownedCards, ...custom];
+  const totalValue  = allCards.reduce((s, c) => s + (Number(c.value) || 0), 0);
+  const pct         = PRESET.length ? Math.round(owned.length / PRESET.length * 100) : 0;
+
+  document.getElementById('stats-bar').innerHTML = `
+    <div class="stat-card"><div class="stat-label">Total Cards</div><div class="stat-value">${allCards.length}</div></div>
+    <div class="stat-card"><div class="stat-label">Collection Value</div><div class="stat-value">${fmt(totalValue)}</div></div>
+    <div class="stat-card"><div class="stat-label">Rares Owned</div><div class="stat-value">${owned.length}/${PRESET.length}</div></div>
+    <div class="stat-card"><div class="stat-label">Custom Cards</div><div class="stat-value">${custom.length}</div></div>
+  `;
+
+  document.getElementById('progress-text').textContent = `${owned.length} / ${PRESET.length} rare cards`;
+  document.getElementById('progress-fill').style.width = pct + '%';
+
+  const grid = document.getElementById('collection-grid');
+  if (!allCards.length) {
+    grid.innerHTML = `<div class="empty-state"><div class="ei">📦</div><h3>No cards yet!</h3><p>Go to <strong>Rare Cards</strong> to tick off ones you own,<br/>or hit <strong>+ Add Custom Card</strong> to log any card.</p></div>`;
+    return;
+  }
+  grid.innerHTML = allCards.map(c => cardHTML(c, true, !!c.custom)).join('');
+}
+
+/* ─── Render rare cards ─── */
+function renderRare() {
+  const q = (document.getElementById('search-input')?.value || '').toLowerCase();
+  const cards = PRESET.filter(c => {
+    const setMatch =
+      filter === 'all'       ? true :
+      filter === 'Gold Star' ? c.set === 'Gold Star' :
+      filter === 'Modern'    ? c.set === 'Modern' :
+      filter === 'Neo'       ? c.set.startsWith('Neo') :
+      c.set.includes(filter);
+    const qMatch = !q || c.name.toLowerCase().includes(q) || c.set.toLowerCase().includes(q);
+    return setMatch && qMatch;
+  });
+
+  const grid = document.getElementById('rare-grid');
+  if (!cards.length) {
+    grid.innerHTML = `<div class="empty-state"><div class="ei">🔍</div><h3>No cards found</h3><p>Try a different search or filter.</p></div>`;
+    return;
+  }
+  grid.innerHTML = cards.map(c => cardHTML(c, owned.includes(c.id), false)).join('');
+}
+
+/* ─── Card HTML ─── */
+function cardHTML(c, isOwned, isCustom) {
+  const img = c.pokemonId
+    ? `<img src="${artUrl(c.pokemonId)}" alt="${c.name}" loading="lazy" onerror="this.style.display='none'"/>`
+    : `<div class="card-placeholder">🃏</div>`;
+
+  const rarity = isCustom ? (c.rarity || 'Other') : c.rarity;
+  const cond   = c.condition ? ` · ${c.condition}` : '';
+  const setLine= `${c.set}${c.num ? ' · ' + c.num : ''}${cond}`;
+
+  const delBtn = isCustom
+    ? `<button class="delete-btn" onclick="removeCustom('${c.id}',event)">✕ Remove</button>`
+    : '';
+
+  return `
+    <div class="poke-card ${isOwned ? 'owned' : ''}" onclick="toggleCard('${c.id}',${isCustom})">
+      ${isOwned ? '<div class="owned-badge">✓ Owned</div>' : ''}
+      ${delBtn}
+      <div class="card-img-wrap">${img}</div>
+      <div class="card-info">
+        <div class="card-name">${c.name}</div>
+        <div class="card-set">${setLine}</div>
+        <div class="card-bottom">
+          <span class="card-value">${fmt(c.value)}</span>
+          <span class="rarity-badge ${rarityClass(rarity)}">${rarity}</span>
+        </div>
+        ${c.note ? `<div class="card-note">${c.note}</div>` : ''}
+      </div>
+    </div>`;
+}
+
+/* ─── Toggle owned ─── */
+function toggleCard(id, isCustom) {
+  if (isCustom) return;
+  owned = owned.includes(id) ? owned.filter(x => x !== id) : [...owned, id];
+  save();
+  renderCollection();
+  renderRare();
+}
+
+/* ─── Remove custom card ─── */
+function removeCustom(id, e) {
+  e.stopPropagation();
+  if (!confirm('Remove this card from your collection?')) return;
+  custom = custom.filter(c => c.id !== id);
+  save();
+  renderCollection();
+}
+
+/* ─── Filter ─── */
+function setFilter(f, btn) {
+  filter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderRare();
+}
+
+/* ─── Modal ─── */
+function openModal() { document.getElementById('modal-backdrop').classList.add('open'); }
+function closeModal() {
+  document.getElementById('modal-backdrop').classList.remove('open');
+  ['f-name','f-set','f-number','f-value','f-notes'].forEach(id => { document.getElementById(id).value = ''; });
+}
+function backdropClick(e) { if (e.target === document.getElementById('modal-backdrop')) closeModal(); }
+
+function saveCard() {
+  const name  = document.getElementById('f-name').value.trim();
+  const set   = document.getElementById('f-set').value.trim();
+  const value = parseFloat(document.getElementById('f-value').value) || 0;
+  if (!name || !set) { alert('Please fill in Pokémon Name and Set Name.'); return; }
+
+  custom.push({
+    id:        'c' + Date.now(),
+    name,
+    set,
+    num:       document.getElementById('f-number').value.trim(),
+    rarity:    document.getElementById('f-rarity').value,
+    condition: document.getElementById('f-condition').value,
+    value,
+    note:      document.getElementById('f-notes').value.trim(),
+    pokemonId: lookupId(name),
+    custom:    true,
+  });
+  save();
+  closeModal();
+  switchTab('collection');
+}
+
+/* ─── Init ─── */
+renderCollection();
+</script>
+</body>
+</html>
